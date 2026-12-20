@@ -30,6 +30,9 @@ func TestDetectLanguage(t *testing.T) {
 		{"api.dockerfile", "dockerfile"},
 		{"docker-compose.yml", "yaml"},
 		{"deploy.yaml", "yaml"},
+		{"index.php", "php"},
+		{"App.java", "java"},
+		{"Main.kt", "kotlin"},
 		{"README.md", ""},
 		{"image.png", ""},
 		{".env", ""},
@@ -124,6 +127,36 @@ services:
       - REF=$ref
 `,
 			wantKeys: []string{"DATABASE_URL", "APP_PORT", "SERVICE_HOST"},
+		},
+		{
+			name: "php",
+			lang: "php",
+			src: `<?php
+// getenv('COMMENTED_PHP')
+# $_ENV['HASH_COMMENTED_PHP']
+$db = getenv('PHP_DB_URL');
+$key = getenv("PHP_API_KEY");
+$env = $_ENV['PHP_ENV_SECRET'];
+$srv = $_SERVER["PHP_SERVER_HOST"];
+`,
+			wantKeys: []string{"PHP_DB_URL", "PHP_API_KEY", "PHP_ENV_SECRET", "PHP_SERVER_HOST"},
+		},
+		{
+			name: "java",
+			lang: "java",
+			src: `// System.getenv("COMMENTED_JAVA")
+String url = System.getenv("JAVA_DB_URL");
+String token = System.getenv("JAVA_TOKEN");
+`,
+			wantKeys: []string{"JAVA_DB_URL", "JAVA_TOKEN"},
+		},
+		{
+			name: "kotlin",
+			lang: "kotlin",
+			src: `// System.getenv("COMMENTED_KT")
+val secret = System.getenv("KT_SECRET")
+`,
+			wantKeys: []string{"KT_SECRET"},
 		},
 	}
 

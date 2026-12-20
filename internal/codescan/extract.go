@@ -35,6 +35,12 @@ func DetectLanguage(path string) string {
 		return "rust"
 	case ".yml", ".yaml":
 		return "yaml"
+	case ".php":
+		return "php"
+	case ".java":
+		return "java"
+	case ".kt":
+		return "kotlin"
 	default:
 		return ""
 	}
@@ -88,6 +94,16 @@ var (
 	//   ${KEY}, ${KEY:-default}, ${KEY-default}, ${KEY:?msg}
 	//   $KEY (uppercase identifiers of length >= 2 to avoid $ref, $schema, $1)
 	yamlBareVarRe = regexp.MustCompile(`(?:^|[^$\\])\$([A-Z][A-Z0-9_]+)\b`)
+
+	phpPatterns = []langPattern{
+		{regexp.MustCompile(`\bgetenv\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\)`), 1},
+		{regexp.MustCompile(`\$_ENV\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]`), 1},
+		{regexp.MustCompile(`\$_SERVER\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]`), 1},
+	}
+
+	jvmPatterns = []langPattern{
+		{regexp.MustCompile(`\bSystem\.getenv\s*\(\s*"([A-Za-z_][A-Za-z0-9_]*)"\s*\)`), 1},
+	}
 )
 
 // ScanReader extracts environment variable references from a single file stream
@@ -150,6 +166,16 @@ func extractLine(line, trimmed, relPath, lang string, lineNum int) []model.CodeR
 			return nil
 		}
 		return extractYAMLLine(line, relPath, lineNum)
+	case "php":
+		if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "*") || strings.HasPrefix(trimmed, "/*") {
+			return nil
+		}
+		return matchPatterns(line, relPath, lang, lineNum, phpPatterns)
+	case "java", "kotlin":
+		if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "*") || strings.HasPrefix(trimmed, "/*") {
+			return nil
+		}
+		return matchPatterns(line, relPath, lang, lineNum, jvmPatterns)
 	default:
 		return nil
 	}
