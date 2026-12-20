@@ -277,7 +277,7 @@ func main() { _ = os.Getenv("ESCAPED_SECRET_KEY") }
 			t.Errorf("forbidden key %q should have been skipped", forbidden)
 		}
 	}
-	if os.Geteuid() != 0 && foundKeys["UNREADABLE_KEY"] {
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 && foundKeys["UNREADABLE_KEY"] {
 		t.Errorf("unreadable file should have been skipped")
 	}
 	if res.FilesSkipped < 4 {
