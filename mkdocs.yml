@@ -1,0 +1,65 @@
+site_name: dotenv-vet
+site_description: >-
+  go vet for your .env files. Validate typed schemas, scan source code for
+  missing or unused env vars, diff environments, and catch secret leaks in
+  milliseconds.
+site_url: https://azidovex.github.io/dotenv-vet/
+repo_url: https://github.com/azidovex/dotenv-vet
+repo_name: azidovex/dotenv-vet
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: green
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: green
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+  - Schema Reference: schema-reference.md
+  - CLI Reference: cli-reference.md
+  - CI & Pre-commit: ci-integration.md
+  - Security & Redaction: security.md
