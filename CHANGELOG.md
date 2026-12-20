@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `.dotenv-vet.toml` supports `custom_patterns` (extra RE2 secret patterns, reported as `secret/custom-pattern` with redacted values), `allowlist_keys` and `allowlist_paths`; invalid patterns exit with code 2 (#3).
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

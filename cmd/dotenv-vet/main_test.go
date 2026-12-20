@@ -355,3 +355,69 @@ func TestCLI_Regression_LPH006_JUnitWarningStrict(t *testing.T) {
 		t.Errorf("LPH-006 regression: expected failures=\"1\" in strict JUnit:\n%s", out.String())
 	}
 }
+
+func TestCLI_ConfigCustomPatternsAndAllowlist(t *testing.T) {
+	tmpDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmpDir, ".env"), []byte("INTERNAL_TOKEN=acme_AbCdEf123456\nPUBLIC_BUILD_ID=AKIAIOSFODNN7EXAMPLE\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "custom_patterns = [\n  '\\bacme_[A-Za-z0-9]{12}\\b', # internal prefix\n]\nallowlist_keys = [\"PUBLIC_BUILD_ID\"]\n"
+	if err := os.WriteFile(filepath.Join(tmpDir, ".dotenv-vet.toml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(origWD) }()
+
+	var out, errBuf bytes.Buffer
+	code := run([]string{"secrets", ".env"}, &out, &errBuf)
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1; stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+	if !strings.Contains(out.String(), "secret/custom-pattern") {
+		t.Errorf("custom pattern finding missing: %s", out.String())
+	}
+	if strings.Contains(out.String(), "acme_AbCdEf123456") {
+		t.Errorf("custom match leaked unredacted: %s", out.String())
+	}
+	if strings.Contains(out.String(), "PUBLIC_BUILD_ID") {
+		t.Errorf("allowlisted key still reported: %s", out.String())
+	}
+
+	if err := os.WriteFile(".dotenv-vet.toml", []byte("custom_patterns = [\"acme_(\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"secrets", ".env"}, &out, &errBuf); code != 2 {
+		t.Errorf("invalid regex: exit = %d, want 2; stderr=%s", code, errBuf.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"check", ".env"}, &out, &errBuf); code != 2 {
+		t.Errorf("invalid regex on check: exit = %d, want 2; stderr=%s", code, errBuf.String())
+	}
+}
+
+func TestLoadConfigStringArrays(t *testing.T) {
+	dir := t.TempDir()
+	cfg := "allowlist_keys = [\"A\", 'B']\nallowlist_paths = [\"fixtures/**\"]\ncustom_patterns = [\n  \"x[0-9]+\",\n  'y]+z',\n]\n"
+	if err := os.WriteFile(filepath.Join(dir, ".dotenv-vet.toml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := loadConfig(dir)
+	if c.Err != nil {
+		t.Fatal(c.Err)
+	}
+	if strings.Join(c.AllowlistKeys, ",") != "A,B" || strings.Join(c.AllowlistPaths, ",") != "fixtures/**" {
+		t.Errorf("allowlists = %v %v", c.AllowlistKeys, c.AllowlistPaths)
+	}
+	if len(c.CustomPatterns) != 2 || c.CustomPatterns[0] != "x[0-9]+" || c.CustomPatterns[1] != "y]+z" {
+		t.Errorf("custom patterns = %q", c.CustomPatterns)
+	}
+}
