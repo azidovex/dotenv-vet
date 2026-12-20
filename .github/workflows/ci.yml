@@ -26,6 +26,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go-version }}
+          cache: false
 
       - name: Check formatting (gofmt)
         shell: bash
@@ -46,6 +47,7 @@ jobs:
 
       - name: Test (Windows)
         if: runner.os == 'Windows'
+        shell: bash
         run: go test -coverprofile=coverage.out ./...
 
       - name: Build CLI
