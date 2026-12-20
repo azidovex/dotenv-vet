@@ -1,0 +1,15 @@
+- id: dotenv-vet-check
+  name: dotenv-vet check
+  description: Validate .env files against .env.schema (pass args like ['--env', '.env.example'] when .env is untracked).
+  entry: dotenv-vet check
+  language: golang
+  pass_filenames: false
+  files: '(^|/)(\.env($|\..*)|\.env\.schema)$'
+
+- id: dotenv-vet-secrets
+  name: dotenv-vet secrets
+  description: Scan staged git changes for leaked secrets, API keys, and high-entropy credentials.
+  entry: dotenv-vet secrets --staged
+  language: golang
+  pass_filenames: false
+  always_run: true

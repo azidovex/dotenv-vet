@@ -1,0 +1,221 @@
+name: "dotenv-vet"
+description: "Validate .env files against .env.schema, scan code for missing/unused env vars, and detect secret leaks."
+author: "azidovex"
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  command:
+    description: "Subcommand to run: check, scan, secrets, or diff."
+    required: false
+    default: "check"
+  env-file:
+    description: "Path to the .env file to validate (used by check)."
+    required: false
+    default: ".env"
+  schema-file:
+    description: "Path to the .env.schema file (used by check)."
+    required: false
+    default: ".env.schema"
+  example-file:
+    description: "Optional path to .env.example (used by check)."
+    required: false
+    default: ""
+  path:
+    description: "Repository directory to scan (defaults to '.' for scan/secrets; optional for check)."
+    required: false
+    default: ""
+  strict:
+    description: "Fail on warnings as well as errors."
+    required: false
+    default: "false"
+  sarif-file:
+    description: "Path where the SARIF 2.1.0 report will be written."
+    required: false
+    default: "dotenv-vet.sarif"
+  upload-sarif:
+    description: "Upload SARIF report to GitHub Code Scanning."
+    required: false
+    default: "true"
+  comment-pr:
+    description: "Post a summary comment on pull requests."
+    required: false
+    default: "false"
+  version:
+    description: "dotenv-vet version to install (e.g. v0.1.0, latest, or source to build from local checkout)."
+    required: false
+    default: "latest"
+  go-version:
+    description: "Go version used when building dotenv-vet from source."
+    required: false
+    default: "1.24"
+  args:
+    description: "Additional CLI flags passed directly to dotenv-vet."
+    required: false
+    default: ""
+
+outputs:
+  sarif-file:
+    description: "Path to the generated SARIF 2.1.0 file."
+    value: ${{ inputs.sarif-file }}
+  exit-code:
+    description: "Exit code returned by dotenv-vet."
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: ${{ inputs.go-version }}
+        cache: false
+
+    - name: Install or build dotenv-vet
+      shell: bash
+      env:
+        VET_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        BIN_DIR="${RUNNER_TEMP}/dotenv-vet-bin"
+        mkdir -p "${BIN_DIR}"
+        echo "${BIN_DIR}" >> "${GITHUB_PATH}"
+
+        if [ "${VET_VERSION}" = "source" ] && [ -f "cmd/dotenv-vet/main.go" ]; then
+          go build -trimpath -o "${BIN_DIR}/dotenv-vet" ./cmd/dotenv-vet
+          exit 0
+        fi
+
+        if [ -f "${GITHUB_ACTION_PATH}/cmd/dotenv-vet/main.go" ]; then
+          (cd "${GITHUB_ACTION_PATH}" && go build -trimpath -o "${BIN_DIR}/dotenv-vet" ./cmd/dotenv-vet)
+          exit 0
+        fi
+
+        GOBIN="${BIN_DIR}" go install "github.com/azidovex/dotenv-vet/cmd/dotenv-vet@${VET_VERSION}"
+
+    - name: Run dotenv-vet
+      id: run
+      shell: bash
+      env:
+        VET_COMMAND: ${{ inputs.command }}
+        VET_ENV_FILE: ${{ inputs.env-file }}
+        VET_SCHEMA_FILE: ${{ inputs.schema-file }}
+        VET_EXAMPLE_FILE: ${{ inputs.example-file }}
+        VET_PATH: ${{ inputs.path }}
+        VET_STRICT: ${{ inputs.strict }}
+        VET_SARIF_FILE: ${{ inputs.sarif-file }}
+        VET_ARGS: ${{ inputs.args }}
+      run: |
+        set +e
+        CMD_ARGS=("${VET_COMMAND}")
+
+        case "${VET_COMMAND}" in
+          check)
+            [ -n "${VET_ENV_FILE}" ] && CMD_ARGS+=("--env" "${VET_ENV_FILE}")
+            [ -n "${VET_SCHEMA_FILE}" ] && [ -f "${VET_SCHEMA_FILE}" ] && CMD_ARGS+=("--schema" "${VET_SCHEMA_FILE}")
+            [ -n "${VET_EXAMPLE_FILE}" ] && CMD_ARGS+=("--example" "${VET_EXAMPLE_FILE}")
+            [ -n "${VET_PATH}" ] && CMD_ARGS+=("--dir" "${VET_PATH}")
+            ;;
+          scan|secrets)
+            CMD_ARGS+=("--dir" "${VET_PATH:-.}")
+            ;;
+        esac
+
+        if [ "${VET_STRICT}" = "true" ]; then
+          CMD_ARGS+=("--strict")
+        fi
+
+        if [ -n "${VET_ARGS}" ]; then
+          # shellcheck disable=SC2206
+          EXTRA=(${VET_ARGS})
+          CMD_ARGS+=("${EXTRA[@]}")
+        fi
+
+        # Produce SARIF report for Code Scanning using --output so exit 2 never creates a 0-byte file.
+        rm -f "${VET_SARIF_FILE}"
+        dotenv-vet "${CMD_ARGS[@]}" --format sarif --output "${VET_SARIF_FILE}"
+        EXIT_CODE=$?
+
+        if [ -s "${VET_SARIF_FILE}" ]; then
+          echo "sarif-ready=true" >> "${GITHUB_OUTPUT}"
+        else
+          echo "sarif-ready=false" >> "${GITHUB_OUTPUT}"
+        fi
+
+        # Produce human-readable table summary for logs / PR comments.
+        SUMMARY_FILE="${RUNNER_TEMP}/dotenv-vet-summary.txt"
+        dotenv-vet "${CMD_ARGS[@]}" --format table --no-color > "${SUMMARY_FILE}" 2>&1 || true
+        cat "${SUMMARY_FILE}"
+
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          {
+            echo "### dotenv-vet (\`${VET_COMMAND}\`)"
+            echo '```text'
+            cat "${SUMMARY_FILE}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+        echo "exit-code=${EXIT_CODE}" >> "${GITHUB_OUTPUT}"
+        echo "summary-file=${SUMMARY_FILE}" >> "${GITHUB_OUTPUT}"
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ always() && inputs.upload-sarif == 'true' && steps.run.outputs.sarif-ready == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: "dotenv-vet-${{ inputs.command }}"
+
+    - name: Comment summary on PR
+      if: ${{ always() && inputs.comment-pr == 'true' && github.event_name == 'pull_request' }}
+      uses: actions/github-script@v7
+      env:
+        SUMMARY_FILE: ${{ steps.run.outputs.summary-file }}
+        EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+        VET_COMMAND: ${{ inputs.command }}
+      with:
+        script: |
+          const fs = require('fs');
+          const summary = fs.existsSync(process.env.SUMMARY_FILE)
+            ? fs.readFileSync(process.env.SUMMARY_FILE, 'utf8').trim()
+            : 'No output captured.';
+          const status = process.env.EXIT_CODE === '0' ? 'PASSED' : 'FAILED';
+          const body = [
+            `<!-- dotenv-vet-report -->`,
+            `### dotenv-vet \`${process.env.VET_COMMAND}\` — ${status}`,
+            '',
+            '```text',
+            summary,
+            '```'
+          ].join('\n');
+
+          const { data: comments } = await github.rest.issues.listComments({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+          });
+          const existing = comments.find(c => c.body && c.body.includes('<!-- dotenv-vet-report -->'));
+          if (existing) {
+            await github.rest.issues.updateComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: existing.id,
+              body,
+            });
+          } else {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+          }
+
+    - name: Propagate dotenv-vet exit code
+      if: ${{ always() }}
+      shell: bash
+      env:
+        EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+      run: |
+        exit "${EXIT_CODE:-0}"

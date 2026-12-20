@@ -1,0 +1,37 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/dotenv-vet
+
+# Build and release artifacts
+bin/
+dist/
+
+# Test and coverage output
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Docs build output
+site/
+
+# Local environment files
+.env
+.env.local
+.env.*.local
+
+# Keep example .env fixtures tracked by git
+!examples/**/.env
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
