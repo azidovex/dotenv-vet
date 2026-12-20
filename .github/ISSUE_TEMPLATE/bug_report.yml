@@ -1,0 +1,54 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in dotenv-vet
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please sanitize any real secrets or credentials before pasting `.env` snippets.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Command run and minimal `.env` / `.env.schema` / source snippet.
+      placeholder: |
+        1. Create `.env` with ...
+        2. Run `dotenv-vet check`
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: dotenv-vet version
+      description: Output of `dotenv-vet --version`
+      placeholder: "v0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating System & Go version
+      placeholder: "Linux x86_64, Go 1.22"
+    validations:
+      required: false
