@@ -35,6 +35,10 @@ func DetectLanguage(path string) string {
 		return "rust"
 	case ".yml", ".yaml":
 		return "yaml"
+	case ".rb":
+		return "ruby"
+	case ".sh", ".bash", ".zsh":
+		return "shell"
 	case ".php":
 		return "php"
 	case ".java":
@@ -94,6 +98,13 @@ var (
 	//   ${KEY}, ${KEY:-default}, ${KEY-default}, ${KEY:?msg}
 	//   $KEY (uppercase identifiers of length >= 2 to avoid $ref, $schema, $1)
 	yamlBareVarRe = regexp.MustCompile(`(?:^|[^$\\])\$([A-Z][A-Z0-9_]+)\b`)
+
+	rubyPatterns = []langPattern{
+		{regexp.MustCompile(`\bENV\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]`), 1},
+		{regexp.MustCompile(`\bENV\.fetch\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']`), 1},
+	}
+
+	shellBraceVarRe = regexp.MustCompile(`(?:^|[^\\])\$\{([A-Za-z_][A-Za-z0-9_]*)(?:[:?+-][^}]*)?\}`)
 
 	phpPatterns = []langPattern{
 		{regexp.MustCompile(`\bgetenv\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\)`), 1},
@@ -166,6 +177,16 @@ func extractLine(line, trimmed, relPath, lang string, lineNum int) []model.CodeR
 			return nil
 		}
 		return extractYAMLLine(line, relPath, lineNum)
+	case "ruby":
+		if strings.HasPrefix(trimmed, "#") {
+			return nil
+		}
+		return matchPatterns(line, relPath, lang, lineNum, rubyPatterns)
+	case "shell":
+		if strings.HasPrefix(trimmed, "#") {
+			return nil
+		}
+		return extractShellLine(line, relPath, lineNum)
 	case "php":
 		if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "*") || strings.HasPrefix(trimmed, "/*") {
 			return nil
@@ -282,6 +303,49 @@ func extractYAMLLine(line, relPath string, lineNum int) []model.CodeRef {
 	for _, m := range braceVarRe.FindAllStringSubmatch(line, -1) {
 		if len(m) > 1 {
 			add(m[1], m[0])
+		}
+	}
+
+	for _, m := range yamlBareVarRe.FindAllStringSubmatch(line, -1) {
+		if len(m) > 1 {
+			add(m[1], "$"+m[1])
+		}
+	}
+
+	return out
+}
+
+func extractShellLine(line, relPath string, lineNum int) []model.CodeRef {
+	if idx := strings.Index(line, " #"); idx >= 0 {
+		line = line[:idx]
+	}
+
+	var out []model.CodeRef
+	seen := make(map[string]struct{})
+	add := func(key, expr string) {
+		if key == "" {
+			return
+		}
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, model.CodeRef{
+			Key:      key,
+			File:     relPath,
+			Line:     lineNum,
+			Language: "shell",
+			Expr:     strings.TrimSpace(expr),
+		})
+	}
+
+	for _, m := range shellBraceVarRe.FindAllStringSubmatch(line, -1) {
+		if len(m) > 1 {
+			expr := m[0]
+			if idx := strings.Index(expr, "$"); idx > 0 {
+				expr = expr[idx:]
+			}
+			add(m[1], expr)
 		}
 	}
 

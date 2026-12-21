@@ -30,6 +30,10 @@ func TestDetectLanguage(t *testing.T) {
 		{"api.dockerfile", "dockerfile"},
 		{"docker-compose.yml", "yaml"},
 		{"deploy.yaml", "yaml"},
+		{"app.rb", "ruby"},
+		{"run.sh", "shell"},
+		{"setup.bash", "shell"},
+		{"env.zsh", "shell"},
 		{"index.php", "php"},
 		{"App.java", "java"},
 		{"Main.kt", "kotlin"},
@@ -127,6 +131,29 @@ services:
       - REF=$ref
 `,
 			wantKeys: []string{"DATABASE_URL", "APP_PORT", "SERVICE_HOST"},
+		},
+		{
+			name: "ruby",
+			lang: "ruby",
+			src: `# ENV["COMMENTED_RB"]
+db = ENV["RUBY_DB_URL"]
+secret = ENV['RUBY_SECRET']
+port = ENV.fetch("RUBY_PORT", "3000")
+host = ENV.fetch('RUBY_HOST')
+`,
+			wantKeys: []string{"RUBY_DB_URL", "RUBY_SECRET", "RUBY_PORT", "RUBY_HOST"},
+		},
+		{
+			name: "shell",
+			lang: "shell",
+			src: `#!/usr/bin/env bash
+# echo "$COMMENTED_SH"
+echo "${SH_API_KEY}"
+port="${SH_PORT:-8080}"
+curl "$SH_ENDPOINT" # $INLINE_IGNORED
+echo "$1 $lowercase \$ESCAPED_VAR \${ESCAPED_BRACE}"
+`,
+			wantKeys: []string{"SH_API_KEY", "SH_PORT", "SH_ENDPOINT"},
 		},
 		{
 			name: "php",
