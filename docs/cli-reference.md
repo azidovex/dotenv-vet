@@ -18,7 +18,18 @@ env = ".env"
 schema = ".env.schema"
 strict = false
 format = "table"
+
+# Optional: extra RE2 secret patterns (reported as secret/custom-pattern, values redacted)
+custom_patterns = [
+  '\bacme_[A-Za-z0-9]{12}\b',
+]
+# Optional: suppress secret findings for these keys (exact or glob)
+allowlist_keys = ["PUBLIC_BUILD_ID"]
+# Optional: skip secret scanning for these files (exact path, glob, or "dir/**")
+allowlist_paths = ["fixtures/**"]
 ```
+
+`custom_patterns`, `allowlist_keys` and `allowlist_paths` apply to `dotenv-vet check` and `dotenv-vet secrets` (including `--staged`). An invalid regular expression or a malformed array exits with code `2`.
 
 ---
 

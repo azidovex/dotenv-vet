@@ -59,11 +59,25 @@ type Options struct {
 	Workers            int
 	IgnoreDirs         []string
 	DisableHighEntropy bool
+	// CustomPatterns are extra user-defined secret patterns (custom_patterns).
+	CustomPatterns []CustomPattern
+	// AllowlistKeys suppresses findings for these keys (exact or path.Match glob).
+	AllowlistKeys []string
+	// AllowlistPaths skips files whose path matches (exact, glob, or "dir/**").
+	AllowlistPaths []string
 }
 
 // ScanEnvFile scans all entries in a parsed model.EnvFile for secrets.
 func ScanEnvFile(env *model.EnvFile) []model.Finding {
+	return ScanEnvFileWithOptions(env, Options{})
+}
+
+// ScanEnvFileWithOptions is ScanEnvFile with custom patterns and allowlists.
+func ScanEnvFileWithOptions(env *model.EnvFile, opts Options) []model.Finding {
 	if env == nil || len(env.Entries) == 0 {
+		return nil
+	}
+	if pathAllowlisted(env.Path, opts.AllowlistPaths) {
 		return nil
 	}
 	var findings []model.Finding
@@ -75,7 +89,8 @@ func ScanEnvFile(env *model.EnvFile) []model.Finding {
 			continue
 		}
 		fs := scanLine(env.Path, entry.Line, entry.Value, entry.Key, entry.Value, true)
-		findings = append(findings, fs...)
+		fs = append(fs, customFindings(env.Path, entry.Line, entry.Key+"="+entry.Value, entry.Key, opts.CustomPatterns)...)
+		findings = append(findings, filterAllowed(fs, opts.AllowlistKeys)...)
 	}
 	sortFindings(findings)
 	return findings
@@ -85,6 +100,9 @@ func ScanEnvFile(env *model.EnvFile) []model.Finding {
 // high-entropy values.
 func ScanContent(filename string, content []byte, opts Options) []model.Finding {
 	if len(content) == 0 {
+		return nil
+	}
+	if pathAllowlisted(filename, opts.AllowlistPaths) {
 		return nil
 	}
 	// Skip binary payloads defensively.
@@ -109,7 +127,10 @@ func ScanContent(filename string, content []byte, opts Options) []model.Finding 
 		}
 		key, val := extractKVFromLine(line)
 		fs := scanLine(filename, lineNum, line, key, val, !opts.DisableHighEntropy)
-		findings = append(findings, fs...)
+		if !isSuppressedLine(line) {
+			fs = append(fs, customFindings(filename, lineNum, line, key, opts.CustomPatterns)...)
+		}
+		findings = append(findings, filterAllowed(fs, opts.AllowlistKeys)...)
 	}
 
 	sortFindings(findings)
@@ -291,6 +312,11 @@ var diffHunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 // newly added secrets. Returns a descriptive error if repoDir is not a git
 // repository or git cannot be executed.
 func ScanStaged(ctx context.Context, repoDir string) ([]model.Finding, error) {
+	return ScanStagedWithOptions(ctx, repoDir, Options{})
+}
+
+// ScanStagedWithOptions is ScanStaged with custom patterns and allowlists.
+func ScanStagedWithOptions(ctx context.Context, repoDir string, opts Options) ([]model.Finding, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -311,10 +337,10 @@ func ScanStaged(ctx context.Context, repoDir string) ([]model.Finding, error) {
 		return nil, fmt.Errorf("git diff --cached failed: %w", err)
 	}
 
-	return scanUnifiedDiff(diffOut), nil
+	return scanUnifiedDiff(diffOut, opts), nil
 }
 
-func scanUnifiedDiff(diffBytes []byte) []model.Finding {
+func scanUnifiedDiff(diffBytes []byte, opts Options) []model.Finding {
 	if len(diffBytes) == 0 {
 		return nil
 	}
@@ -350,7 +376,14 @@ func scanUnifiedDiff(diffBytes []byte) []model.Finding {
 		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
 			added := line[1:]
 			key, val := extractKVFromLine(added)
-			fs := scanLine(currentFile, currentLine, added, key, val, true)
+			var fs []model.Finding
+			if !pathAllowlisted(currentFile, opts.AllowlistPaths) {
+				fs = scanLine(currentFile, currentLine, added, key, val, true)
+				if !isSuppressedLine(added) {
+					fs = append(fs, customFindings(currentFile, currentLine, added, key, opts.CustomPatterns)...)
+				}
+				fs = filterAllowed(fs, opts.AllowlistKeys)
+			}
 			findings = append(findings, fs...)
 			currentLine++
 			continue

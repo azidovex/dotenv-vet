@@ -145,7 +145,12 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// Check .env for leaked secrets.
-	findings = append(findings, secrets.ScanEnvFile(envFile)...)
+	secOpts, secErr := cfg.secretOptions()
+	if secErr != nil {
+		fmt.Fprintf(stderr, "dotenv-vet check: %v\n", secErr)
+		return model.ExitUsageError
+	}
+	findings = append(findings, secrets.ScanEnvFileWithOptions(envFile, secOpts)...)
 
 	rep := model.Report{
 		Command:  "check",
@@ -369,8 +374,14 @@ func cmdSecrets(args []string, stdout, stderr io.Writer) int {
 	var findings []model.Finding
 	var err error
 
+	secOpts, secErr := cfg.secretOptions()
+	if secErr != nil {
+		fmt.Fprintf(stderr, "dotenv-vet secrets: %v\n", secErr)
+		return model.ExitUsageError
+	}
+
 	if staged {
-		findings, err = secrets.ScanStaged(context.Background(), target)
+		findings, err = secrets.ScanStagedWithOptions(context.Background(), target, secOpts)
 	} else {
 		info, statErr := os.Stat(target)
 		if statErr != nil {
@@ -378,12 +389,12 @@ func cmdSecrets(args []string, stdout, stderr io.Writer) int {
 			return model.ExitUsageError
 		}
 		if info.IsDir() {
-			findings, err = secrets.ScanDir(context.Background(), target, secrets.Options{})
+			findings, err = secrets.ScanDir(context.Background(), target, secOpts)
 			if err == nil {
 				prefixFindingLocations(findings, target)
 			}
 		} else {
-			findings, err = secrets.ScanFile(target, secrets.Options{})
+			findings, err = secrets.ScanFile(target, secOpts)
 		}
 	}
 	if err != nil {

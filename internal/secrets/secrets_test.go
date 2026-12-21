@@ -366,8 +366,8 @@ func TestEdgeCasesAndSorting(t *testing.T) {
 	}
 
 	// scanUnifiedDiff edge cases (empty, deleted file, context lines).
-	if got := scanUnifiedDiff(nil); got != nil {
-		t.Errorf("scanUnifiedDiff(nil) = %v, want nil", got)
+	if got := scanUnifiedDiff(nil, Options{}); got != nil {
+		t.Errorf("scanUnifiedDiff(nil, Options{}) = %v, want nil", got)
 	}
 	diffText := strings.Join([]string{
 		"+++ /dev/null",
@@ -379,7 +379,7 @@ func TestEdgeCasesAndSorting(t *testing.T) {
 		"+AWS_KEY=AKIA" + "IOSFODNN7EXAMPLE",
 		" DEBUG=false",
 	}, "\n")
-	diffFindings := scanUnifiedDiff([]byte(diffText))
+	diffFindings := scanUnifiedDiff([]byte(diffText), Options{})
 	if len(diffFindings) != 1 || diffFindings[0].Location.File != "new.env" || diffFindings[0].Location.Line != 2 {
 		t.Fatalf("unexpected diffFindings: %+v", diffFindings)
 	}
@@ -422,5 +422,81 @@ func assertNoRawSecret(t *testing.T, f model.Finding, rawSecret string) {
 	}
 	if strings.Contains(string(data), rawSecret) {
 		t.Errorf("SECURITY VIOLATION: raw secret leaked in JSON output: %s", string(data))
+	}
+}
+
+func TestCustomPatternsDetectAndRedact(t *testing.T) {
+	pats, err := CompileCustomPatterns([]string{`\bacme_[A-Za-z0-9]{12}\b`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("INTERNAL_TOKEN=acme_AbCdEf123456\nSUPPRESSED=acme_ZyXwVu654321 # dotenv-vet:ignore-secret\nOTHER=plain\n")
+	for _, f := range ScanContent("app.conf", content, Options{}) {
+		if f.RuleID == RuleCustomPattern {
+			t.Fatalf("custom finding without custom patterns: %+v", f)
+		}
+	}
+	var got []model.Finding
+	for _, f := range ScanContent("app.conf", content, Options{CustomPatterns: pats}) {
+		if f.RuleID == RuleCustomPattern {
+			got = append(got, f)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d custom findings, want 1 (suppressed line must be ignored): %+v", len(got), got)
+	}
+	if got[0].RuleID != RuleCustomPattern {
+		t.Errorf("rule = %q, want %q", got[0].RuleID, RuleCustomPattern)
+	}
+
+	diffText := strings.Join([]string{
+		"+++ b/app.conf",
+		"@@ -1,0 +1,2 @@",
+		"+INTERNAL_TOKEN=acme_AbCdEf123456",
+		"+SUPPRESSED=acme_ZyXwVu654321 # dotenv-vet:ignore-secret",
+	}, "\n")
+	var diffCustom []model.Finding
+	for _, f := range scanUnifiedDiff([]byte(diffText), Options{CustomPatterns: pats}) {
+		if f.RuleID == RuleCustomPattern {
+			diffCustom = append(diffCustom, f)
+		}
+	}
+	if len(diffCustom) != 1 {
+		t.Fatalf("got %d custom diff findings, want 1: %+v", len(diffCustom), diffCustom)
+	}
+	if strings.Contains(got[0].RedactedSnippet, "acme_AbCdEf123456") {
+		t.Errorf("custom match was not redacted: %q", got[0].RedactedSnippet)
+	}
+	if !strings.Contains(got[0].RedactedSnippet, model.RedactValue("acme_AbCdEf123456")) {
+		t.Errorf("snippet %q does not use model.RedactValue", got[0].RedactedSnippet)
+	}
+}
+
+func TestCompileCustomPatternsRejectsInvalidRegex(t *testing.T) {
+	if _, err := CompileCustomPatterns([]string{"acme_("}); err == nil {
+		t.Fatal("expected error for invalid regex")
+	}
+	if _, err := CompileCustomPatterns([]string{"  "}); err == nil {
+		t.Fatal("expected error for empty pattern")
+	}
+}
+
+func TestAllowlistKeysAndPaths(t *testing.T) {
+	content := []byte("PUBLIC_BUILD_ID=AKIAIOSFODNN7EXAMPLE\nAWS_KEY=AKIAIOSFODNN7EXAMPLE\n")
+	all := ScanContent("config/app.env", content, Options{})
+	if len(all) != 2 {
+		t.Fatalf("baseline findings = %d, want 2", len(all))
+	}
+	kept := ScanContent("config/app.env", content, Options{AllowlistKeys: []string{"PUBLIC_*"}})
+	if len(kept) != 1 || kept[0].Key != "AWS_KEY" {
+		t.Fatalf("allowlisted key findings = %+v, want only AWS_KEY", kept)
+	}
+	for _, p := range []string{"config/app.env", "config/*.env", "config/**"} {
+		if got := ScanContent("config/app.env", content, Options{AllowlistPaths: []string{p}}); len(got) != 0 {
+			t.Errorf("path %q: got %d findings, want 0", p, len(got))
+		}
+	}
+	if got := ScanContent("other/app.env", content, Options{AllowlistPaths: []string{"config/**"}}); len(got) != 2 {
+		t.Errorf("unrelated path: got %d findings, want 2", len(got))
 	}
 }
