@@ -34,6 +34,9 @@ func TestDetectLanguage(t *testing.T) {
 		{"run.sh", "shell"},
 		{"setup.bash", "shell"},
 		{"env.zsh", "shell"},
+		{"index.php", "php"},
+		{"App.java", "java"},
+		{"Main.kt", "kotlin"},
 		{"README.md", ""},
 		{"image.png", ""},
 		{".env", ""},
@@ -151,6 +154,36 @@ curl "$SH_ENDPOINT" # $INLINE_IGNORED
 echo "$1 $lowercase \$ESCAPED_VAR \${ESCAPED_BRACE}"
 `,
 			wantKeys: []string{"SH_API_KEY", "SH_PORT", "SH_ENDPOINT"},
+		},
+		{
+			name: "php",
+			lang: "php",
+			src: `<?php
+// getenv('COMMENTED_PHP')
+# $_ENV['HASH_COMMENTED_PHP']
+$db = getenv('PHP_DB_URL');
+$key = getenv("PHP_API_KEY");
+$env = $_ENV['PHP_ENV_SECRET'];
+$srv = $_SERVER["PHP_SERVER_HOST"];
+`,
+			wantKeys: []string{"PHP_DB_URL", "PHP_API_KEY", "PHP_ENV_SECRET", "PHP_SERVER_HOST"},
+		},
+		{
+			name: "java",
+			lang: "java",
+			src: `// System.getenv("COMMENTED_JAVA")
+String url = System.getenv("JAVA_DB_URL");
+String token = System.getenv("JAVA_TOKEN");
+`,
+			wantKeys: []string{"JAVA_DB_URL", "JAVA_TOKEN"},
+		},
+		{
+			name: "kotlin",
+			lang: "kotlin",
+			src: `// System.getenv("COMMENTED_KT")
+val secret = System.getenv("KT_SECRET")
+`,
+			wantKeys: []string{"KT_SECRET"},
 		},
 	}
 
