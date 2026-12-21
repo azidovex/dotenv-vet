@@ -430,7 +430,7 @@ func TestCustomPatternsDetectAndRedact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content := []byte("INTERNAL_TOKEN=acme_AbCdEf123456\nOTHER=plain\n")
+	content := []byte("INTERNAL_TOKEN=acme_AbCdEf123456\nSUPPRESSED=acme_ZyXwVu654321 # dotenv-vet:ignore-secret\nOTHER=plain\n")
 	for _, f := range ScanContent("app.conf", content, Options{}) {
 		if f.RuleID == RuleCustomPattern {
 			t.Fatalf("custom finding without custom patterns: %+v", f)
@@ -443,10 +443,26 @@ func TestCustomPatternsDetectAndRedact(t *testing.T) {
 		}
 	}
 	if len(got) != 1 {
-		t.Fatalf("got %d custom findings, want 1: %+v", len(got), got)
+		t.Fatalf("got %d custom findings, want 1 (suppressed line must be ignored): %+v", len(got), got)
 	}
 	if got[0].RuleID != RuleCustomPattern {
 		t.Errorf("rule = %q, want %q", got[0].RuleID, RuleCustomPattern)
+	}
+
+	diffText := strings.Join([]string{
+		"+++ b/app.conf",
+		"@@ -1,0 +1,2 @@",
+		"+INTERNAL_TOKEN=acme_AbCdEf123456",
+		"+SUPPRESSED=acme_ZyXwVu654321 # dotenv-vet:ignore-secret",
+	}, "\n")
+	var diffCustom []model.Finding
+	for _, f := range scanUnifiedDiff([]byte(diffText), Options{CustomPatterns: pats}) {
+		if f.RuleID == RuleCustomPattern {
+			diffCustom = append(diffCustom, f)
+		}
+	}
+	if len(diffCustom) != 1 {
+		t.Fatalf("got %d custom diff findings, want 1: %+v", len(diffCustom), diffCustom)
 	}
 	if strings.Contains(got[0].RedactedSnippet, "acme_AbCdEf123456") {
 		t.Errorf("custom match was not redacted: %q", got[0].RedactedSnippet)

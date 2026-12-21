@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/azidovex/dotenv-vet/internal/secrets"
-	"strings"
 )
 
 const configFileName = ".dotenv-vet.toml"

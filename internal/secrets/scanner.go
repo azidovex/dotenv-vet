@@ -127,7 +127,9 @@ func ScanContent(filename string, content []byte, opts Options) []model.Finding 
 		}
 		key, val := extractKVFromLine(line)
 		fs := scanLine(filename, lineNum, line, key, val, !opts.DisableHighEntropy)
-		fs = append(fs, customFindings(filename, lineNum, line, key, opts.CustomPatterns)...)
+		if !isSuppressedLine(line) {
+			fs = append(fs, customFindings(filename, lineNum, line, key, opts.CustomPatterns)...)
+		}
 		findings = append(findings, filterAllowed(fs, opts.AllowlistKeys)...)
 	}
 
@@ -377,7 +379,9 @@ func scanUnifiedDiff(diffBytes []byte, opts Options) []model.Finding {
 			var fs []model.Finding
 			if !pathAllowlisted(currentFile, opts.AllowlistPaths) {
 				fs = scanLine(currentFile, currentLine, added, key, val, true)
-				fs = append(fs, customFindings(currentFile, currentLine, added, key, opts.CustomPatterns)...)
+				if !isSuppressedLine(added) {
+					fs = append(fs, customFindings(currentFile, currentLine, added, key, opts.CustomPatterns)...)
+				}
 				fs = filterAllowed(fs, opts.AllowlistKeys)
 			}
 			findings = append(findings, fs...)
