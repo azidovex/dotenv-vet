@@ -1,0 +1,13 @@
+{
+    "version": "0.1.0",
+    "description": "Validate .env schemas, detect environment drift, and catch secret leaks",
+    "homepage": "https://github.com/azidovex/dotenv-vet",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/azidovex/dotenv-vet/releases/download/v0.1.0/dotenv-vet_v0.1.0_windows_amd64.zip",
+            "hash": "fb7c091c2a773618a316b79187ddbbf5ee80a030ebcab71eaadacd65f45b7f7d"
+        }
+    },
+    "bin": "dotenv-vet.exe"
+}
