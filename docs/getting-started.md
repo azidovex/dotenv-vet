@@ -13,6 +13,27 @@ go install github.com/azidovex/dotenv-vet/cmd/dotenv-vet@latest
 dotenv-vet version
 ```
 
+### Using Homebrew (macOS and Linux)
+
+With Homebrew already installed, add the repository as a tap and install the prebuilt binary:
+
+```bash
+brew tap azidovex/dotenv-vet https://github.com/azidovex/dotenv-vet.git
+brew install azidovex/dotenv-vet/dotenv-vet
+dotenv-vet version
+```
+
+### Using Scoop (64-bit Windows)
+
+With Scoop already installed, install directly from the repository's manifest:
+
+```powershell
+scoop install https://raw.githubusercontent.com/azidovex/dotenv-vet/main/scoop/dotenv-vet.json
+dotenv-vet version
+```
+
+Both package definitions pin release `v0.1.0` and verify its archive against the SHA256 value from the release's [`checksums.txt`](https://github.com/azidovex/dotenv-vet/releases/download/v0.1.0/checksums.txt). They don't require a separate package registry. For a later release, update the version, archive URLs (where explicit), and all checksums together.
+
 ### Building from Source
 
 ```bash
